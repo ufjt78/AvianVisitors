@@ -2,7 +2,7 @@
   var PLACEHOLDER = [{"sci":"Calypte anna","com":"Anna's Hummingbird","featured":true},{"sci":"Passer domesticus","com":"House Sparrow"},{"sci":"Haemorhous mexicanus","com":"House Finch"},{"sci":"Turdus migratorius","com":"American Robin"},{"sci":"Zenaida macroura","com":"Mourning Dove"},{"sci":"Spinus psaltria","com":"Lesser Goldfinch"},{"sci":"Zonotrichia leucophrys","com":"White-crowned Sparrow"},{"sci":"Aphelocoma californica","com":"California Scrub-Jay"},{"sci":"Mimus polyglottos","com":"Northern Mockingbird"},{"sci":"Sayornis nigricans","com":"Black Phoebe"},{"sci":"Larus occidentalis","com":"Western Gull"},{"sci":"Corvus brachyrhynchos","com":"American Crow"}];
   // Bumped whenever the offline sketch build changes, so the browser
   // doesn't keep a stale cache after we regenerate the sketches.
-  var SKETCH_VERSION = 'r10'; // full library restyle: every species
+  var SKETCH_VERSION = 'r11'; // Blue Jay (Cyanocitta cristata) cutouts updated.
                               // re-rendered (perched + flight) with clean cutouts.
   // Cache-bust for /api/img - bump whenever a bird gets re-rendered via
   // /api/regen or whenever you need every CF DC to drop its cached copy.
@@ -10,7 +10,7 @@
   // equivalent to a global cache purge for /api/img. (caches.default
   // .delete() in the worker only affects ONE colo at a time, so a
   // versioned URL is the only reliable way to invalidate everywhere.)
-  var IMG_VERSION = 'r10'; // full library restyle: every species re-rendered
+  var IMG_VERSION = 'r11'; // Blue Jay (Cyanocitta cristata) cutouts updated.
                            // with clean cutouts, so drop every cached copy.
 
   // ---- Sliding pill helper ----
@@ -787,6 +787,7 @@
     clearTimeout(rTimer);
     rTimer = setTimeout(function () {
       renderCollageFromData();
+      drawStatsBars();
       drawHistograms();
     }, 120);
   });
@@ -878,6 +879,103 @@
     STATS.byHour = byHour;
     speciesTotals = {};
     (ll.species || []).forEach(function (s) { speciesTotals[s.sci] = +s.n; });
+  }
+
+  // Horizontal "Most Heard" bar chart. Highest count on top, lowest on
+  // bottom (no time axis). Each row pairs a small in-flight bird cutout
+  // with a bar whose width encodes the detection count. Shares the same
+  // [data-sci] cross-highlight wiring as the editorial timeline below it
+  // and the side-panel rows.
+  function drawStatsBars(animate) {
+    var el = document.getElementById('statsBars');
+    if (!el) return;
+    var all = ((DATA.recent && DATA.recent.species) || []).slice();
+    if (!all.length) {
+      el.innerHTML = '<div class="sb-empty">no detections in this window</div>';
+      return;
+    }
+    // Sort by count desc, then trim. The collage uses every species in
+    // the window; here we cap at a sensible number so each bar stays
+    // legible (with vertical scroll for the rest).
+    all.sort(function (a, b) { return (+b.n || 0) - (+a.n || 0); });
+    var MAX_ROWS = 25;
+    var rows = all.slice(0, MAX_ROWS);
+    var trimmed = all.length > rows.length;
+    var maxN = +rows[0].n || 1;
+    var totalShown = rows.reduce(function (s, r) { return s + (+r.n || 0); }, 0);
+    var top = rows[0];
+
+    // Highlight strip mirrors the kind of stats the timeline conveys
+    // (most-detected, species count, total) so this chart isn't just
+    // pretty - the headline numbers are right there.
+    var head = ''
+      + '<div class="sb-head">'
+      +   '<div class="sb-title">Most Heard <span class="sb-win">' + windowLabel(currentHours) + '</span></div>'
+      +   '<div class="sb-stats">'
+      +     '<span><b>' + (top.com || top.sci) + '</b> tops the list (' + fmtN(+top.n || 0) + ')</span>'
+      +     '<span>' + rows.length + (trimmed ? ' of ' + all.length : '') + ' species shown</span>'
+      +     '<span>' + fmtN(totalShown) + ' detections in view</span>'
+      +   '</div>'
+      + '</div>';
+
+    var rowHtml = rows.map(function (s) {
+      var n = +s.n || 0;
+      // Reserve at least a sliver of width so a single-detection species
+      // is still a visible bar (not a 0-px stripe behind the label).
+      var pct = Math.max(3.5, (n / maxN) * 100);
+      var com = s.com || s.sci || '';
+      var sci = s.sci || '';
+      // pose=2 is the in-flight cutout; SKETCH_VERSION (already used by
+      // the atlas cards) keeps the CDN/edge cache in sync when sketches
+      // are re-rendered. onerror swap = perched cutout so a missing
+      // flight sketch still produces a thumbnail.
+      var imgFlight = './avian/api/cutout.php?sci=' + encodeURIComponent(sci) +
+        (com ? '&com=' + encodeURIComponent(com) : '') +
+        '&pose=2&v=' + SKETCH_VERSION;
+      var imgPerched = './avian/api/cutout.php?sci=' + encodeURIComponent(sci) +
+        (com ? '&com=' + encodeURIComponent(com) : '') +
+        '&v=' + SKETCH_VERSION;
+      return ''
+        + '<div class="sb-row" data-sci="' + sci.replace(/"/g, '&quot;') + '" title="' + com + ' · ' + n + ' ' + (n === 1 ? 'call' : 'calls') + '">'
+        +   '<img class="sb-thumb" src="' + imgFlight + '" alt="" loading="lazy" decoding="async"'
+        +     ' onerror="this.onerror=null;this.src=\'' + imgPerched + '\';">'
+        +   '<div class="sb-bar-track">'
+        +     '<div class="sb-bar" style="width:' + pct.toFixed(2) + '%"></div>'
+        +     '<div class="sb-row-label">'
+        +       '<span class="com">' + com + '</span>'
+        +       '<span class="sci">' + sci + '</span>'
+        +     '</div>'
+        +     '<span class="sb-count">' + fmtN(n) + '</span>'
+        +   '</div>'
+        + '</div>';
+    }).join('');
+
+    var note = trimmed
+      ? '<div class="sb-cap">top ' + rows.length + ' of ' + all.length + ' species</div>'
+      : '';
+    el.innerHTML = head + '<div class="sb-list">' + rowHtml + '</div>' + note;
+    if (animate) playStatsBarsEntrance();
+  }
+
+  // Entrance stagger for the bar chart - rows fade/slide in top-to-bottom
+  // ahead of the timeline's left-to-right populate so the new chart leads
+  // the eye into the existing one.
+  var statsBarsEntranceT = null;
+  function playStatsBarsEntrance(lead) {
+    lead = lead || 0;
+    var rows = document.querySelectorAll('#statsBars .sb-row');
+    if (!rows.length) return;
+    var STEP = 38;
+    rows.forEach(function (el, i) {
+      el.classList.remove('entering');
+      el.style.animationDelay = (lead + i * STEP) + 'ms';
+    });
+    void rows[0].offsetWidth;
+    rows.forEach(function (el) { el.classList.add('entering'); });
+    clearTimeout(statsBarsEntranceT);
+    statsBarsEntranceT = setTimeout(function () {
+      rows.forEach(function (el) { el.classList.remove('entering'); el.style.animationDelay = ''; });
+    }, lead + rows.length * STEP + 560);
   }
 
   // Editorial detection timeline. One evenly-spaced column per species,
@@ -1331,12 +1429,14 @@
     // that were just built, in tandem with the graph populating.
     renderCollageFromData(animate);
     renderStatsLists();
+    drawStatsBars(animate);
     drawHistograms(animate);
     renderAtlas(animate);
   }
   function renderTimeIndependent(animate) {
     // Lists first, then the graph (see renderWindowDependent).
     renderStatsLists();
+    drawStatsBars(animate);
     drawHistograms(animate);
     renderAtlas(animate);
   }

@@ -1,3 +1,4 @@
+import html
 import os
 import streamlit as st
 import pandas as pd
@@ -32,6 +33,182 @@ pio.templates.default = "plotly_white"
 
 userDir = os.path.expanduser('~')
 URI_SQLITE_DB = userDir + '/BirdNET-Pi/scripts/birds.db'
+
+# Placeholder shown when no cached species image is available. A small inline
+# SVG of a bird-in-flight silhouette keeps the layout consistent without an
+# extra network request.
+_FALLBACK_BIRD_IMG = (
+    "data:image/svg+xml;utf8,"
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
+    "<rect width='64' height='64' fill='%23e9efe7'/>"
+    "<path d='M6 38c10-12 18-6 26-14 4 10 14 12 26 4-8 14-20 18-30 16-8-2-16-2-22-6z' "
+    "fill='%232e8b57'/></svg>"
+)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _get_species_image_urls(sci_names):
+    """Return a {sci_name: image_url} map by reading the image-provider DB
+    that BirdNET-Pi's PHP frontend already populates (wikipedia.db or flickr.db).
+    Missing species simply get no entry — the renderer falls back to a
+    placeholder."""
+    result = {}
+    if not sci_names:
+        return result
+    try:
+        provider = (get_settings().get('IMAGE_PROVIDER') or '').strip().upper()
+    except Exception:
+        provider = ''
+    db_dir = os.path.dirname(URI_SQLITE_DB)
+    candidate_dbs = []
+    if provider == 'FLICKR':
+        candidate_dbs = ['flickr.db', 'wikipedia.db']
+    else:
+        candidate_dbs = ['wikipedia.db', 'flickr.db']
+    for db_name in candidate_dbs:
+        db_file = os.path.join(db_dir, db_name)
+        if not os.path.exists(db_file):
+            continue
+        try:
+            uri = f"file:{db_file}?mode=ro"
+            with sqlite3.connect(uri, uri=True) as iconn:
+                placeholders = ','.join('?' * len(sci_names))
+                rows = iconn.execute(
+                    f'SELECT sci_name, image_url FROM images '
+                    f'WHERE sci_name IN ({placeholders})',
+                    list(sci_names),
+                ).fetchall()
+            for sci_name, image_url in rows:
+                if image_url and sci_name not in result:
+                    result[sci_name] = image_url
+        except sqlite3.Error:
+            continue
+        if len(result) == len(sci_names):
+            break
+    return result
+
+
+def _render_top_species_bars(top_species, com_to_sci, image_urls, title):
+    """Render a horizontal bar chart of species detection counts with a small
+    thumbnail of each bird next to its bar. Highest count on top, lowest on
+    bottom. Uses inline HTML/CSS so the layout works inside the Streamlit
+    iframe without extra plotting libraries."""
+    if len(top_species) == 0:
+        return ""
+    # Ensure highest count is on top
+    top_species = top_species.sort_values(ascending=False)
+    max_count = int(top_species.values.max()) or 1
+    total = int(top_species.values.sum())
+    top_name = str(top_species.index[0])
+    top_count = int(top_species.values[0])
+
+    row_html = []
+    for com_name, count in top_species.items():
+        count = int(count)
+        sci_name = com_to_sci.get(com_name, '')
+        img_url = image_urls.get(sci_name) or _FALLBACK_BIRD_IMG
+        # Reserve at least a sliver so single-detection bars are still visible.
+        pct = max(3.0, 100.0 * count / max_count)
+        safe_name = html.escape(str(com_name))
+        safe_sci = html.escape(str(sci_name))
+        safe_img = html.escape(img_url, quote=True)
+        row_html.append(
+            f'<div class="bv-row" title="{safe_sci}">'
+            f'<img class="bv-thumb" src="{safe_img}" alt="" loading="lazy" '
+            f'onerror="this.onerror=null;this.src=\'{_FALLBACK_BIRD_IMG}\';">'
+            f'<div class="bv-bar-track">'
+            f'<div class="bv-bar" style="width:{pct:.2f}%;">'
+            f'<span class="bv-label">{safe_name}</span>'
+            f'</div>'
+            f'<span class="bv-count">{count:,}</span>'
+            f'</div>'
+            f'</div>'
+        )
+
+    return f"""
+    <style>
+    .bv-wrap {{
+        font-family: inherit;
+        margin: 0 0 1.25rem 0;
+        padding: 0.75rem 0.5rem 0.25rem 0.5rem;
+        border: 1px solid rgba(0,0,0,0.08);
+        border-radius: 10px;
+        background: rgba(46,139,87,0.04);
+    }}
+    .bv-title {{
+        font-weight: 700;
+        font-size: 1.05rem;
+        margin: 0 0 0.5rem 0.25rem;
+        color: #1f4d33;
+    }}
+    .bv-stats {{
+        font-size: 0.85rem;
+        margin: 0 0 0.6rem 0.25rem;
+        color: #4a4a4a;
+    }}
+    .bv-row {{
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 5px 0;
+    }}
+    .bv-thumb {{
+        width: 42px;
+        height: 42px;
+        object-fit: cover;
+        border-radius: 6px;
+        flex: 0 0 42px;
+        background: #e9efe7;
+        border: 1px solid rgba(0,0,0,0.08);
+    }}
+    .bv-bar-track {{
+        position: relative;
+        flex: 1;
+        background: rgba(0,0,0,0.05);
+        border-radius: 6px;
+        height: 30px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+    }}
+    .bv-bar {{
+        background: linear-gradient(90deg, #2e8b57, #7ac79b);
+        height: 100%;
+        display: flex;
+        align-items: center;
+        padding: 0 10px;
+        min-width: 6px;
+        border-radius: 6px 0 0 6px;
+        box-sizing: border-box;
+    }}
+    .bv-label {{
+        color: #ffffff;
+        font-weight: 600;
+        white-space: nowrap;
+        text-shadow: 0 0 2px rgba(0,0,0,0.4);
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }}
+    .bv-count {{
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        color: #1f4d33;
+    }}
+    </style>
+    <div class="bv-wrap">
+      <div class="bv-title">{html.escape(title)}</div>
+      <div class="bv-stats">
+        Most detected: <b>{html.escape(top_name)}</b> ({top_count:,}) &nbsp;|&nbsp;
+        Species shown: <b>{len(top_species)}</b> &nbsp;|&nbsp;
+        Total detections (shown): <b>{total:,}</b>
+      </div>
+      {''.join(row_html)}
+    </div>
+    """
 
 st.set_page_config(layout='wide')
 
@@ -254,6 +431,29 @@ def hms_to_str(t):
     h = t.hour
     m = t.minute
     return "%02d:%02d" % (h, m)
+
+
+# ---------------------------------------------------------------------------
+# New horizontal "Most Detected Species" bar chart with bird thumbnails.
+# Rendered above the existing plotly graphs so the older chart is still
+# available (just pushed down).
+# ---------------------------------------------------------------------------
+_name_pairs = (df2[['Com_Name', 'Sci_Name']]
+               .dropna()
+               .drop_duplicates(subset='Com_Name'))
+_com_to_sci = dict(zip(_name_pairs['Com_Name'].astype(str),
+                       _name_pairs['Sci_Name'].astype(str)))
+_top_sci_names = tuple(sorted({
+    _com_to_sci[c] for c in top_N_species.index if c in _com_to_sci
+}))
+_image_urls = _get_species_image_urls(_top_sci_names)
+_bar_title = ('Most Detected Species on ' + str(start_date)
+              if start_date == end_date
+              else 'Most Detected Species — ' + str(start_date) + ' to ' + str(end_date))
+st.markdown(
+    _render_top_species_bars(top_N_species, _com_to_sci, _image_urls, _bar_title),
+    unsafe_allow_html=True,
+)
 
 
 if daily is False:

@@ -61,6 +61,11 @@
 
     <!-- ========== View 2 - Stats ========== -->
     <section class="view" id="v1" aria-label="Stats">
+      <!-- Horizontal "Most Heard" bars. Each row shows a small in-flight
+           bird cutout next to a bar whose width encodes the detection
+           count. Highest count on top, lowest on bottom. Sits above the
+           older editorial timeline + side-panel grid so both are visible. -->
+      <div class="stats-bars" id="statsBars" aria-label="Most heard species, horizontal"></div>
       <div class="stats-grid">
         <div class="stats-timeline" id="statsTimeline">
           <!-- Editorial detection timeline. Each column = one species

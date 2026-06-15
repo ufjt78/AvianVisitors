@@ -746,6 +746,140 @@
     letter-spacing: 0.04em;
   }
 
+  /* ============ Horizontal "Most Heard" bar chart ============
+     A new chart sits above the editorial timeline: highest count on top,
+     lowest on bottom. Each row is a small in-flight bird cutout + a bar
+     whose width encodes the count. Adding it above .stats-grid means the
+     stats view now has more vertical content than the viewport, so v1
+     becomes vertically scrollable. */
+  .view#v1 { overflow-y: auto; }
+  .stats-bars {
+    flex: 0 0 auto;
+    max-width: 1100px; width: 100%; margin: 0 auto 28px;
+    padding: 14px 14px 18px;
+    border: 1px solid var(--hairline); border-radius: 8px;
+    background: var(--paper);
+  }
+  .sb-head { margin: 0 0 12px; }
+  .sb-title {
+    font: 700 11px ui-monospace, Menlo, monospace; color: var(--ink);
+    letter-spacing: 0.18em; text-transform: uppercase;
+    border-left: 2px solid var(--accent); padding-left: 10px;
+    display: flex; align-items: baseline; gap: 10px;
+  }
+  .sb-win {
+    font-weight: 500; letter-spacing: 0.10em; color: var(--ink-soft);
+    text-transform: lowercase;
+  }
+  .sb-stats {
+    display: flex; flex-wrap: wrap; gap: 4px 18px;
+    margin: 6px 0 0 12px;
+    font: 9.5px/1.4 ui-monospace, Menlo, monospace; color: var(--ink-soft);
+    letter-spacing: 0.05em;
+  }
+  .sb-stats b { color: var(--ink); font-weight: 700; }
+  .sb-list { display: flex; flex-direction: column; gap: 4px; }
+  .sb-row {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    align-items: center; gap: 10px;
+    cursor: pointer;
+    padding: 2px 0;
+    opacity: 1;
+  }
+  .sb-row.entering {
+    animation: sbRowIn 360ms ease both;
+  }
+  @keyframes sbRowIn {
+    from { opacity: 0; transform: translateX(-12px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  .sb-thumb {
+    width: 44px; height: 38px;
+    object-fit: contain;
+    background: transparent;
+    /* Cutouts are transparent PNGs; no border needed. */
+    image-rendering: -webkit-optimize-contrast;
+  }
+  .sb-bar-track {
+    position: relative; height: 30px;
+    /* Theme-aware recessed track. Using a hard-coded light grey here
+       made the dark-mode bars (which fill with the light --ink colour)
+       blend invisibly into the track. */
+    background: var(--paper-2);
+    border-radius: 4px;
+    overflow: hidden;
+    display: flex; align-items: center;
+    /* Keep the label's blend local to this row. */
+    isolation: isolate;
+  }
+  .sb-bar {
+    height: 100%;
+    background: var(--ink);
+    border-right: 1px solid var(--paper);
+    transition: width 320ms cubic-bezier(.4,.0,.2,1), background 140ms ease;
+  }
+  .sb-row-label {
+    position: absolute; left: 10px; right: 56px; top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    display: flex; align-items: baseline; gap: 8px;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    /* Auto-invert: white labels render white on the dark bar fill but
+       flip to dark on the light track behind, so short bars stay
+       legible without a hard text-shadow halo. */
+    mix-blend-mode: difference;
+    color: #ffffff;
+  }
+  .sb-row-label .com {
+    font: 600 13px/1 ui-serif, "Iowan Old Style", Georgia, serif;
+    color: #ffffff;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .sb-row-label .sci {
+    font: italic 10px/1 ui-serif, "Iowan Old Style", Georgia, serif;
+    color: #cccccc;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .sb-count {
+    position: absolute; right: 10px; top: 50%;
+    transform: translateY(-50%);
+    font: 700 11px "SF Mono", Menlo, monospace;
+    /* Same auto-invert trick as the row label: on the dark bar fill
+       the white renders as dark (subtracted), and on the light track
+       it renders as light. Keeps the top species' count legible when
+       the bar fills the full track width. */
+    color: #ffffff;
+    mix-blend-mode: difference;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .sb-row.sync-hi .sb-bar { background: var(--accent); }
+  .sb-row.sync-hi .sb-thumb { transform: scale(1.06); transition: transform 140ms ease; }
+  .sb-empty {
+    padding: 14px; text-align: center;
+    font: 11px ui-monospace, Menlo, monospace; color: var(--ink-soft);
+    text-transform: lowercase; letter-spacing: 0.18em;
+  }
+  .sb-cap {
+    margin: 8px 4px 0 0; text-align: right;
+    font: 8.5px/1 "SF Mono", Menlo, monospace; color: var(--ink-soft);
+    letter-spacing: 0.04em;
+  }
+  @media (max-width: 700px) {
+    .stats-bars { padding: 12px 10px 14px; }
+    .sb-row { grid-template-columns: 36px 1fr; gap: 8px; }
+    .sb-thumb { width: 36px; height: 32px; }
+    .sb-bar-track { height: 28px; }
+    .sb-row-label .com { font-size: 12px; }
+    .sb-row-label .sci { display: none; }
+    .sb-count { font-size: 10px; right: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sb-row.entering { animation: none; }
+    .sb-bar { transition: none; }
+  }
+
   /* (Old chart-card / .stats-charts CSS removed - replaced by the
      editorial .stats-timeline above.) */
 
