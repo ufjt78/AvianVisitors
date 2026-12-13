@@ -1,0 +1,41 @@
+/* Picture frame mode (frame-mode.js). Only birds on screen; the controls
+   come back on a touch and fade again after a few seconds. */
+body.frame-mode .static-head { display: none; }
+body.frame-mode:not(.admin-on) .view#v0,
+body.frame-mode:not(.admin-on) .view#v1 {
+  padding: max(20px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px))
+           max(20px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+}
+body.frame-mode:not(.admin-on) .view#v0 .gcollage { max-width: none; }
+body.frame-mode:not(.admin-on) .top,
+body.frame-mode:not(.admin-on) .menu-shell,
+body.frame-mode:not(.admin-on) #returnToEducators,
+body.frame-mode:not(.admin-on) #slider {
+  transition: opacity 260ms ease;
+}
+body.frame-mode:not(.admin-on):not(.frame-awake) .top,
+body.frame-mode:not(.admin-on):not(.frame-awake) .menu-shell,
+body.frame-mode:not(.admin-on):not(.frame-awake) #returnToEducators,
+body.frame-mode:not(.admin-on):not(.frame-awake) #slider {
+  opacity: 0; pointer-events: none;
+}
+
+/* Home screen app: the status bar is translucent (index.html), so the
+   page runs under it. Keep the controls clear of it. Browsers outside a
+   home screen app are unchanged. */
+@media (display-mode: standalone) {
+  .top, .menu-shell { top: calc(22px + env(safe-area-inset-top, 0px)); }
+  .static-head { padding-top: calc(84px + env(safe-area-inset-top, 0px)); }
+}
+@media (display-mode: standalone) and (max-width: 700px) {
+  .top { top: calc(12px + env(safe-area-inset-top, 0px)); }
+  .static-head { padding-top: calc(96px + env(safe-area-inset-top, 0px)); }
+}
+
+/* The switch at the foot of the menu. */
+.frame-toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 12px 4px 0;
+  font: 10px ui-monospace, Menlo, monospace;
+  color: var(--ink-soft); letter-spacing: 0.04em;
+}

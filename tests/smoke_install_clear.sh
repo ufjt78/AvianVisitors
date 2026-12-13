@@ -206,6 +206,8 @@ assert_avian_runtime_links() {
   assert_link "$extracted/bundles.css" "$repo/avian/frontend/bundles.css"
   assert_link "$extracted/bundle-ui.js" "$repo/avian/frontend/bundle-ui.js"
   assert_link "$extracted/apt.js" "$repo/avian/frontend/apt.js"
+  assert_link "$extracted/frame-mode.js" "$repo/avian/frontend/frame-mode.js"
+  assert_link "$extracted/frame-mode.css" "$repo/avian/frontend/frame-mode.css"
   assert_link "$extracted/masks.json" "$repo/avian/frontend/masks.json"
   assert_link "$extracted/dims.json" "$repo/avian/frontend/dims.json"
   assert_link "$extracted/nest.webp" "$repo/avian/frontend/nest.webp"
